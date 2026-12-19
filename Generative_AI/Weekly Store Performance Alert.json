@@ -1,0 +1,319 @@
+{
+  "name": "Weekly Store Performance Alert",
+  "nodes": [
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        -928,
+        -64
+      ],
+      "id": "b02880c5-9b45-45f8-806c-3b7338a68ab8",
+      "name": "When clicking ‘Execute workflow’"
+    },
+    {
+      "parameters": {
+        "operation": "download",
+        "fileId": {
+          "__rl": true,
+          "value": "1Ykb8BW3bB4Dnrn4AJ18eEuldzZkQStBE",
+          "mode": "list",
+          "cachedResultName": "weekly_store_summary.csv",
+          "cachedResultUrl": "https://drive.google.com/file/d/1Ykb8BW3bB4Dnrn4AJ18eEuldzZkQStBE/view?usp=drivesdk"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 3,
+      "position": [
+        -704,
+        -64
+      ],
+      "id": "80d1c175-ae86-470f-9b02-d720cfadb78b",
+      "name": "Download file",
+      "credentials": {
+        "googleDriveOAuth2Api": {
+          "id": "l23UDZT11QUHPFDD",
+          "name": "Google Drive account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "type": "n8n-nodes-base.extractFromFile",
+      "typeVersion": 1.2,
+      "position": [
+        -480,
+        -64
+      ],
+      "id": "59ce0301-ad89-436d-8c3f-556d99aad11a",
+      "name": "Extract from File"
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst items = $input.all();\n\nreturn items.map(item => {\n  const currentSales = Number(item.json.net_sales);\n  const lastYearSales = Number(item.json.same_week_last_year);\n  const returnRate = Number(item.json.return_rate);\n\n  let salesChange = 0;\n\n  if (lastYearSales !== 0) {\n    salesChange = ((currentSales - lastYearSales) / lastYearSales) * 100;\n  }\n\n  return {\n    json: {\n      ...item.json,\n      sales_change_pct: Number(salesChange.toFixed(2)),\n      sales_decline: salesChange < -10,\n      high_return_rate: returnRate > 7\n    }\n  };\n});\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -256,
+        -64
+      ],
+      "id": "b51a649e-3d6c-4f43-a6a3-7e7abb89bef1",
+      "name": "Code in JavaScript"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "3dfc21e6-10f5-468b-be4b-0feebbcfb579",
+              "leftValue": "={{ $json.sales_decline }}",
+              "rightValue": false,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            },
+            {
+              "id": "110ddc41-c8f1-4449-9287-aeef3b0b670c",
+              "leftValue": "={{ $json.high_return_rate }}",
+              "rightValue": false,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "or"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.filter",
+      "typeVersion": 2.4,
+      "position": [
+        -32,
+        -64
+      ],
+      "id": "ea58dc73-7265-450e-a3e9-783f18378150",
+      "name": "Filter"
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=\nYou are a professional retail business analyst.\n\nWrite a short weekly performance alert for the store manager using the following data:\n\nStore: {{ $json.store }}\nWeek: {{ $json.week }}\nCurrent Net Sales: {{ $json.net_sales }}\nSame Week Last Year Sales: {{ $json.same_week_last_year }}\nSales Change: {{ $json.sales_change_pct }}%\nReturn Rate: {{ $json.return_rate }}%\n\nInstructions:\n1. Explain the store's performance issue clearly.\n2. Mention whether the issue is a sales decline, high return rate, or both.\n3. Give two practical business recommendations.\n4. Use a professional, helpful and simple tone.\n5. Keep the message between 80 and 120 words.\n6. Do not invent any figures or business facts.\n7. Do not recommend actions unrelated to the data.\n\nFormat:\nSubject:\nStore:\nPerformance Summary:\nRecommended Actions:\n",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        -48,
+        -64
+      ],
+      "id": "3a2d658e-c97a-4e74-a64a-fbc6a26d0487",
+      "name": "AI Agent"
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "mode": "list",
+          "value": "gpt-6.1-terra"
+        },
+        "builtInTools": {},
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.3,
+      "position": [
+        -192,
+        144
+      ],
+      "id": "1c823581-a100-4210-8b26-fcaadf1330c8",
+      "name": "OpenAI Chat Model",
+      "credentials": {
+        "openAiApi": {
+          "id": null,
+          "name": "",
+          "__aiGatewayManaged": true
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const alerts = $input.all();\nconst stores = $('Filter').all();\n\nreturn alerts.map((item, index) => {\n  return {\n    json: {\n      store: stores[index].json.store,\n      week: stores[index].json.week,\n      net_sales: stores[index].json.net_sales,\n      sales_change_pct: stores[index].json.sales_change_pct,\n      return_rate: stores[index].json.return_rate,\n      manager_alert: item.json.output\n    }\n  };\n});"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        528,
+        -64
+      ],
+      "id": "31895847-5283-45c0-9e6c-e8207a5d1bd9",
+      "name": "Code in JavaScript1"
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "type": "n8n-nodes-base.convertToFile",
+      "typeVersion": 1.2,
+      "position": [
+        752,
+        -64
+      ],
+      "id": "1cbb7619-448c-48a6-a751-fb31b6b326b9",
+      "name": "Convert to File"
+    },
+    {
+      "parameters": {
+        "sendTo": "yogitadewangan.work@gmail.com",
+        "subject": "=Weekly Store Performance Alert",
+        "emailType": "text",
+        "message": "={{ $json.output }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        304,
+        -64
+      ],
+      "id": "7a6c9033-d58e-4ad4-af59-ebe85f898baf",
+      "name": "Send a message",
+      "webhookId": "e3ed23f5-d6e2-4c17-94ff-fe8fb3c8b2a7",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "DfxI43cEy6Z2wxZ1",
+          "name": "Gmail account"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "When clicking ‘Execute workflow’": {
+      "main": [
+        [
+          {
+            "node": "Download file",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Download file": {
+      "main": [
+        [
+          {
+            "node": "Extract from File",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract from File": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript": {
+      "main": [
+        [
+          {
+            "node": "Filter",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Filter": {
+      "main": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI Agent": {
+      "main": [
+        [
+          {
+            "node": "Send a message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript1": {
+      "main": [
+        [
+          {
+            "node": "Convert to File",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send a message": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "723e06f1-8b56-444d-9ecd-a412fd45880d",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "672f123adcf3a3bb222ecbc73561dbd7024f5613cb1761b73b641dc8fd4602ac"
+  },
+  "nodeGroups": [],
+  "id": "yLpEn0gE5dCuY1iW",
+  "tags": []
+}
